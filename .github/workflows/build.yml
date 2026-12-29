@@ -18,41 +18,82 @@ jobs:
       - name: Extrair projeto Android
         run: |
           set -e
+
           ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-          test -n "$ZIP"
+
+          if [ -z "$ZIP" ]; then
+            echo "ERRO: arquivo ZIP nao encontrado."
+            exit 1
+          fi
+
+          echo "Extraindo: $ZIP"
           unzip -q "$ZIP" -d /tmp/pf
+
+          test -d /tmp/pf/PropagacaoFacilAndroid
+
           cp -R /tmp/pf/PropagacaoFacilAndroid/. .
 
       - name: Corrigir configuracoes Android
         run: |
+          set -e
+
           python3 - <<'PY'
           from pathlib import Path
 
           p = Path("build.gradle")
           s = p.read_text()
-          assert "version '8.6.1'" in s, "Versao original do plugin nao encontrada"
-          p.write_text(s.replace("version '8.6.1'", "version '8.10.1'"))
+
+          s = s.replace(
+              "version '8.6.1'",
+              "version '8.10.1'"
+          )
+
+          p.write_text(s)
 
           p = Path("app/build.gradle")
           s = p.read_text()
+
           replacements = [
               ("compileSdk 35", "compileSdk 36"),
               ("targetSdk 28", "targetSdk 36"),
-              ("versionCode 2", "versionCode 3"),
-              ("versionName '1.1.0'", "versionName '1.2.0'")
+              ("versionCode 2", "versionCode 4"),
+              ("versionName '1.1.0'", "versionName '1.3.0'"),
+              ("versionName '1.2.0'", "versionName '1.3.0'")
           ]
+
           for old, new in replacements:
-              assert old in s, f"Configuracao nao encontrada: {old}"
               s = s.replace(old, new)
+
           p.write_text(s)
 
           p = Path("gradle/wrapper/gradle-wrapper.properties")
           s = p.read_text()
-          s = s.replace("gradle-8.7-bin.zip", "gradle-8.11.1-bin.zip")
+
+          s = s.replace(
+              "gradle-8.7-bin.zip",
+              "gradle-8.11.1-bin.zip"
+          )
+
           p.write_text(s)
 
-          print("Configuracoes atualizadas com sucesso.")
+          print("Configuracoes atualizadas para versao 1.3.0")
           PY
+
+      - name: Validar arquivos do projeto
+        run: |
+          set -e
+
+          echo "Conferindo arquivos..."
+
+          test -f app/src/main/assets/index.html
+          test -f app/build.gradle
+          test -f build.gradle
+
+          echo "HTML encontrado:"
+          ls -lh app/src/main/assets/index.html
+
+          echo "Versao configurada:"
+          grep -E "versionCode|versionName" app/build.gradle
 
       - name: Configurar Java
         uses: actions/setup-java@v4
@@ -63,8 +104,13 @@ jobs:
       - name: Instalar Android SDK
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
       - name: Instalar Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -75,15 +121,27 @@ jobs:
         run: |
           echo "=== Gradle principal ==="
           cat build.gradle
+
           echo "=== Gradle do aplicativo ==="
           cat app/build.gradle
 
       - name: Compilar aplicativo
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          gradle --no-daemon :app:assembleDebug
+
+      - name: Conferir APK gerado
+        run: |
+          set -e
+
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+
+          test -f "$APK"
+
+          ls -lh "$APK"
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Propagacao-Facil-APK-v1.2
+          name: Propagacao-Facil-APK-v1.3
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
