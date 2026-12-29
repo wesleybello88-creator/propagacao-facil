@@ -12,18 +12,24 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar repositório
+      - name: Baixar repositorio
         uses: actions/checkout@v4
 
       - name: Preparar projeto Android
         run: |
           ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "Arquivo ZIP não encontrado"
-            exit 1
-          fi
           unzip -q "$ZIP" -d /tmp/pf
           cp -R /tmp/pf/PropagacaoFacilAndroid/. .
+
+      - name: Atualizar configuracoes Android
+        run: |
+          sed -i 's/version.*8.6.1/version.*8.10.1/' build.gradle || true
+          sed -i "s/8.6.1/8.10.1/" build.gradle
+          sed -i 's/compileSdk 35/compileSdk 36/' app/build.gradle
+          sed -i 's/targetSdk 28/targetSdk 36/' app/build.gradle
+          sed -i 's/versionCode 2/versionCode 3/' app/build.gradle
+          sed -i "s/versionName '1.1.0'/versionName '1.2.0'/" app/build.gradle
+          sed -i 's/gradle-8.7-bin/gradle-8.11.1-bin/' gradle/wrapper/gradle-wrapper.properties
 
       - name: Configurar Java
         uses: actions/setup-java@v4
@@ -33,14 +39,14 @@ jobs:
 
       - name: Instalar Android SDK
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Instalar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
 
       - name: Compilar aplicativo
         run: gradle :app:assembleDebug
@@ -48,6 +54,6 @@ jobs:
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Propagacao-Facil-APK
+          name: Propagacao-Facil-APK-v1.2
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
