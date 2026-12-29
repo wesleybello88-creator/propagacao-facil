@@ -17,7 +17,12 @@ jobs:
 
       - name: Preparar projeto Android
         run: |
-          unzip -q PropagacaoFacil_Projeto_Compilacao_Nuvem.zip -d /tmp/pf
+          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Arquivo ZIP não encontrado"
+            exit 1
+          fi
+          unzip -q "$ZIP" -d /tmp/pf
           cp -R /tmp/pf/PropagacaoFacilAndroid/. .
 
       - name: Configurar Java
@@ -26,8 +31,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Instalar Android SDK
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Instalar Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -42,3 +50,4 @@ jobs:
         with:
           name: Propagacao-Facil-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
