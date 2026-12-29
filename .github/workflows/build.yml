@@ -15,21 +15,44 @@ jobs:
       - name: Baixar repositorio
         uses: actions/checkout@v4
 
-      - name: Preparar projeto Android
+      - name: Extrair projeto Android
         run: |
+          set -e
           ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          test -n "$ZIP"
           unzip -q "$ZIP" -d /tmp/pf
           cp -R /tmp/pf/PropagacaoFacilAndroid/. .
 
-      - name: Atualizar configuracoes Android
+      - name: Corrigir configuracoes Android
         run: |
-          sed -i 's/version.*8.6.1/version.*8.10.1/' build.gradle || true
-          sed -i "s/8.6.1/8.10.1/" build.gradle
-          sed -i 's/compileSdk 35/compileSdk 36/' app/build.gradle
-          sed -i 's/targetSdk 28/targetSdk 36/' app/build.gradle
-          sed -i 's/versionCode 2/versionCode 3/' app/build.gradle
-          sed -i "s/versionName '1.1.0'/versionName '1.2.0'/" app/build.gradle
-          sed -i 's/gradle-8.7-bin/gradle-8.11.1-bin/' gradle/wrapper/gradle-wrapper.properties
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("build.gradle")
+          s = p.read_text()
+          assert "version '8.6.1'" in s, "Versao original do plugin nao encontrada"
+          p.write_text(s.replace("version '8.6.1'", "version '8.10.1'"))
+
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          replacements = [
+              ("compileSdk 35", "compileSdk 36"),
+              ("targetSdk 28", "targetSdk 36"),
+              ("versionCode 2", "versionCode 3"),
+              ("versionName '1.1.0'", "versionName '1.2.0'")
+          ]
+          for old, new in replacements:
+              assert old in s, f"Configuracao nao encontrada: {old}"
+              s = s.replace(old, new)
+          p.write_text(s)
+
+          p = Path("gradle/wrapper/gradle-wrapper.properties")
+          s = p.read_text()
+          s = s.replace("gradle-8.7-bin.zip", "gradle-8.11.1-bin.zip")
+          p.write_text(s)
+
+          print("Configuracoes atualizadas com sucesso.")
+          PY
 
       - name: Configurar Java
         uses: actions/setup-java@v4
@@ -48,8 +71,15 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Conferir configuracoes
+        run: |
+          echo "=== Gradle principal ==="
+          cat build.gradle
+          echo "=== Gradle do aplicativo ==="
+          cat app/build.gradle
+
       - name: Compilar aplicativo
-        run: gradle :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
